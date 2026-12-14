@@ -1,0 +1,181 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidAgentProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.counterName is string && data.counterName.size() >= 2 && data.counterName.size() <= 50 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+             data.balance is int && data.balance >= 0 && data.balance <= 1000000000 &&
+             data.selectedServerId in ['srv_jkt_01', 'srv_sby_02', 'srv_cloud_03'] &&
+             data.autoFailover is bool &&
+             (!('printerName' in data) || (data.printerName is string && data.printerName.size() <= 80)) &&
+             (!('printerAddress' in data) || (data.printerAddress is string && data.printerAddress.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAgentTransaction(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.productCode is string && data.productCode.size() >= 2 && data.productCode.size() <= 30 &&
+             data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 80 &&
+             data.category in ['PULSA', 'DATA', 'TOKEN_PLN', 'PPOB'] &&
+             data.targetNumber is string && data.targetNumber.size() >= 4 && data.targetNumber.size() <= 30 &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 60)) &&
+             data.agentPrice is int && data.agentPrice >= 0 && data.agentPrice <= 100000000 &&
+             data.sellPrice is int && data.sellPrice >= 0 && data.sellPrice <= 100000000 &&
+             data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount <= 10000000 &&
+             data.profit is int && data.profit >= 0 && data.profit <= 100000000 &&
+             data.status in ['SUCCESS', 'PENDING', 'FAILED'] &&
+             data.serialNumber is string && data.serialNumber.size() >= 4 && data.serialNumber.size() <= 80 &&
+             data.serverNode is string && data.serverNode.size() >= 3 && data.serverNode.size() <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBankMutation(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.mutationType in ['CREDIT', 'DEBIT'] &&
+             data.channel in ['QRIS_AUTO', 'BCA', 'BRI', 'BNI', 'MANDIRI', 'SALDO_TRX'] &&
+             data.amount is int && data.amount > 0 && data.amount <= 100000000 &&
+             data.balanceBefore is int && data.balanceBefore >= 0 && data.balanceBefore <= 1000000000 &&
+             data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 1000000000 &&
+             data.referenceCode is string && data.referenceCode.size() >= 4 && data.referenceCode.size() <= 60 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 120 &&
+             data.status in ['VERIFIED', 'WAITING'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidQrisDeposit(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.amount is int && data.amount >= 10000 && data.amount <= 50000000 &&
+             data.uniqueCode is int && data.uniqueCode >= 0 && data.uniqueCode <= 999 &&
+             data.totalAmount is int && data.totalAmount >= 10000 && data.totalAmount <= 50001000 &&
+             data.qrisPayload is string && data.qrisPayload.size() >= 10 && data.qrisPayload.size() <= 500 &&
+             data.referenceCode is string && data.referenceCode.size() >= 4 && data.referenceCode.size() <= 60 &&
+             data.status in ['PENDING', 'PAID', 'EXPIRED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'counterName', 'ownerName', 'balance', 'selectedServerId', 'autoFailover', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'counterName', 'ownerName', 'balance', 'selectedServerId', 'autoFailover', 'printerName', 'printerAddress', 'createdAt', 'updatedAt']) &&
+                       isValidAgentProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidAgentProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['counterName', 'ownerName', 'selectedServerId', 'autoFailover', 'printerName', 'printerAddress', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt'])
+                       );
+
+      allow delete: if false;
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll(['userId', 'productCode', 'productName', 'category', 'targetNumber', 'agentPrice', 'sellPrice', 'discountAmount', 'profit', 'status', 'serialNumber', 'serverNode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'productCode', 'productName', 'category', 'targetNumber', 'customerName', 'agentPrice', 'sellPrice', 'discountAmount', 'profit', 'status', 'serialNumber', 'serverNode', 'createdAt', 'updatedAt']) &&
+                         isValidAgentTransaction(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         isValidAgentTransaction(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().productCode == existing().productCode &&
+                         incoming().agentPrice == existing().agentPrice &&
+                         incoming().targetNumber == existing().targetNumber &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['sellPrice', 'profit', 'updatedAt']) ||
+                           (existing().status == 'PENDING' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'serialNumber', 'updatedAt']))
+                         );
+
+        allow delete: if false;
+      }
+
+      match /mutations/{mutationId} {
+        allow get: if isOwner(userId) && isValidId(mutationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(mutationId) &&
+                         incoming().keys().hasAll(['userId', 'mutationType', 'channel', 'amount', 'balanceBefore', 'balanceAfter', 'referenceCode', 'description', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'mutationType', 'channel', 'amount', 'balanceBefore', 'balanceAfter', 'referenceCode', 'description', 'status', 'createdAt']) &&
+                         isValidBankMutation(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(mutationId) &&
+                         isValidBankMutation(incoming()) &&
+                         existing().status == 'WAITING' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+        allow delete: if false;
+      }
+
+      match /deposits/{depositId} {
+        allow get: if isOwner(userId) && isValidId(depositId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(depositId) &&
+                         incoming().keys().hasAll(['userId', 'amount', 'uniqueCode', 'totalAmount', 'qrisPayload', 'referenceCode', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'amount', 'uniqueCode', 'totalAmount', 'qrisPayload', 'referenceCode', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().status == 'PENDING' &&
+                         isValidQrisDeposit(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(depositId) &&
+                         isValidQrisDeposit(incoming()) &&
+                         existing().status == 'PENDING' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().amount == existing().amount &&
+                         incoming().totalAmount == existing().totalAmount &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

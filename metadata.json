@@ -1,0 +1,6 @@
+{
+  "name": "Bukhori Cell",
+  "description": "Aplikasi agen pulsa, token listrik, dan PPOB otomatis 24 jam dengan deposit QRIS, mutasi bank real-time, laporan transaksi harian, multi-server stabil, dan cetak struk Bluetooth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

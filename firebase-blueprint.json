@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "AgentProfile": {
+      "title": "AgentProfile",
+      "description": "Bukhori Cell agent wallet balance, counter settings, and multi-server routing configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the agent" },
+        "counterName": { "type": "string", "description": "Name of the agent counter printed on receipts" },
+        "ownerName": { "type": "string", "description": "Display name of the agent" },
+        "balance": { "type": "integer", "description": "Current agent balance in IDR" },
+        "selectedServerId": { "type": "string", "enum": ["srv_jkt_01", "srv_sby_02", "srv_cloud_03"], "description": "Active server node ID" },
+        "autoFailover": { "type": "boolean", "description": "Whether automatic multi-server failover is enabled" },
+        "printerName": { "type": "string", "description": "Saved Bluetooth thermal printer name" },
+        "printerAddress": { "type": "string", "description": "Saved Bluetooth thermal printer MAC address" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": ["userId", "counterName", "ownerName", "balance", "selectedServerId", "autoFailover", "createdAt", "updatedAt"]
+    },
+    "AgentTransaction": {
+      "title": "AgentTransaction",
+      "description": "Pulsa, data package, PLN token, or PPOB bill payment transaction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productCode": { "type": "string" },
+        "productName": { "type": "string" },
+        "category": { "type": "string", "enum": ["PULSA", "DATA", "TOKEN_PLN", "PPOB"] },
+        "targetNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "agentPrice": { "type": "integer" },
+        "sellPrice": { "type": "integer" },
+        "discountAmount": { "type": "integer" },
+        "profit": { "type": "integer" },
+        "status": { "type": "string", "enum": ["SUCCESS", "PENDING", "FAILED"] },
+        "serialNumber": { "type": "string" },
+        "serverNode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productCode", "productName", "category", "targetNumber", "agentPrice", "sellPrice", "discountAmount", "profit", "status", "serialNumber", "serverNode", "createdAt", "updatedAt"]
+    },
+    "BankMutation": {
+      "title": "BankMutation",
+      "description": "Real-time bank and QRIS balance mutation ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mutationType": { "type": "string", "enum": ["CREDIT", "DEBIT"] },
+        "channel": { "type": "string", "enum": ["QRIS_AUTO", "BCA", "BRI", "BNI", "MANDIRI", "SALDO_TRX"] },
+        "amount": { "type": "integer" },
+        "balanceBefore": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "referenceCode": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["VERIFIED", "WAITING"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mutationType", "channel", "amount", "balanceBefore", "balanceAfter", "referenceCode", "description", "status", "createdAt"]
+    },
+    "QrisDeposit": {
+      "title": "QrisDeposit",
+      "description": "Automatic QRIS deposit ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "uniqueCode": { "type": "integer" },
+        "totalAmount": { "type": "integer" },
+        "qrisPayload": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "EXPIRED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amount", "uniqueCode", "totalAmount", "qrisPayload", "referenceCode", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/AgentProfile" },
+      "description": "Agent wallet balance, counter branding, and server preferences."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/AgentTransaction" },
+      "description": "Daily agent transactions for pulsa, data, token listrik, and PPOB bills."
+    },
+    "/users/{userId}/mutations/{mutationId}": {
+      "schema": { "$ref": "#/entities/BankMutation" },
+      "description": "Real-time bank and QRIS mutation ledger."
+    },
+    "/users/{userId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/QrisDeposit" },
+      "description": "Automatic QRIS deposit requests."
+    }
+  }
+}
